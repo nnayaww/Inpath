@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Clock, Calendar, Users, BarChart3, Settings, LogOut, Sparkles } from "lucide-react";
@@ -7,30 +8,36 @@ interface ActivitySelectionProps {
 }
 
 export const ActivitySelection = ({ onLogout }: ActivitySelectionProps) => {
+  const navigate = useNavigate();
+  
   const activities = [
     {
       icon: Clock,
       title: "Clock In/Out",
       description: "Record your work hours",
       color: "from-primary to-accent",
+      path: "/clock-in-out",
     },
     {
       icon: Calendar,
       title: "Schedule",
       description: "View your work schedule",
       color: "from-secondary to-primary",
+      path: "/schedule",
     },
     {
       icon: Users,
       title: "Team",
       description: "Connect with colleagues",
       color: "from-accent to-primary",
+      path: "/team",
     },
     {
       icon: BarChart3,
       title: "Performance",
       description: "Track your metrics",
       color: "from-primary to-secondary",
+      path: "/performance",
     },
   ];
 
@@ -62,6 +69,7 @@ export const ActivitySelection = ({ onLogout }: ActivitySelectionProps) => {
           return (
             <Card
               key={index}
+              onClick={() => navigate(activity.path)}
               className="group relative overflow-hidden border-border/50 hover:border-primary/50 transition-all duration-300 hover:shadow-glow cursor-pointer rounded-2xl"
               style={{ animationDelay: `${index * 100}ms` }}
             >
