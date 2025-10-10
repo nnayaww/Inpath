@@ -1,7 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Clock, Calendar, Users, BarChart3, Settings, LogOut, Sparkles } from "lucide-react";
+import { Clock, Calendar, Users, BarChart3, Settings, LogOut } from "lucide-react";
+import Logo from "./Logo";
 
 interface ActivitySelectionProps {
   onLogout: () => void;
@@ -45,8 +46,8 @@ export const ActivitySelection = ({ onLogout }: ActivitySelectionProps) => {
     <div className="w-full max-w-6xl animate-slide-up">
       <div className="flex items-center justify-between mb-8">
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-primary shadow-glow flex items-center justify-center animate-glow-pulse">
-            <Sparkles className="w-8 h-8 text-primary-foreground" />
+          <div className="w-16 h-16 rounded-2xl bg-card shadow-glow flex items-center justify-center">
+            <Logo className="w-14 h-14 object-contain" />
           </div>
           <div>
             <h1 className="text-3xl font-bold text-foreground">Welcome Back!</h1>
@@ -106,7 +107,7 @@ export const ActivitySelection = ({ onLogout }: ActivitySelectionProps) => {
       </Card>
 
       <p className="text-center text-xs text-muted-foreground mt-6">
-        © 2025 Stitch. All rights reserved.
+        © 2025 Inpath Tech. All rights reserved.
       </p>
     </div>
   );

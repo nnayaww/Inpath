@@ -3,7 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Eye, EyeOff, Sparkles } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+import Logo from "./Logo";
+import { useNavigate } from "react-router-dom";
 
 interface LoginFormProps {
   onLogin: () => void;
@@ -13,20 +15,32 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
   const [showPassword, setShowPassword] = useState(false);
   const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
+  const [isEmployee, setIsEmployee] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const navigate = useNavigate();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onLogin();
+    // Simple role-based navigation based on selected checkbox
+    if (isAdmin) {
+      navigate("/admin");
+      return;
+    }
+    if (isEmployee) {
+      navigate("/dashboard");
+      return;
+    }
   };
 
   return (
     <div className="w-full max-w-md animate-slide-up">
       <div className="mb-8 text-center">
-        <div className="mb-4 inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-primary shadow-glow animate-glow-pulse">
-          <Sparkles className="w-10 h-10 text-primary-foreground" />
+        <div className="mb-4 inline-flex items-center justify-center w-24 h-24 rounded-2xl bg-card shadow-glow">
+          <Logo className="w-20 h-20 object-contain" />
         </div>
         <h1 className="text-4xl font-bold bg-gradient-primary bg-clip-text text-transparent mb-2">
-          Stitch
+          Inpath Tech
         </h1>
         <p className="text-muted-foreground text-lg">Employee Portal</p>
       </div>
@@ -72,12 +86,21 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
 
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
-              <Checkbox id="remember" />
+              <Checkbox id="employee-check" checked={isEmployee} onCheckedChange={(v) => setIsEmployee(!!v)} />
               <label
-                htmlFor="remember"
+                htmlFor="employee-check"
                 className="text-sm text-muted-foreground cursor-pointer select-none"
               >
-                Remember me
+                Employee
+              </label>
+            </div>
+            <div className="flex items-center space-x-2">
+              <Checkbox id="admin-check" checked={isAdmin} onCheckedChange={(v) => setIsAdmin(!!v)} />
+              <label
+                htmlFor="admin-check"
+                className="text-sm text-muted-foreground cursor-pointer select-none"
+              >
+                Admin
               </label>
             </div>
             <a href="#" className="text-sm text-primary hover:text-accent transition-colors font-medium">
@@ -104,7 +127,7 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
       </div>
 
       <p className="text-center text-xs text-muted-foreground mt-6">
-        © 2025 Stitch. All rights reserved.
+        © 2025 Inpath Tech. All rights reserved.
       </p>
     </div>
   );

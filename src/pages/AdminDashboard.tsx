@@ -21,7 +21,7 @@ const AdminDashboard = () => {
   ];
 
   const quickActions = [
-    { label: "Manage Team", icon: Users, path: "/team", color: "bg-primary" },
+    { label: "Manage Team", icon: Users, path: "/employees", color: "bg-primary" },
     { label: "View Schedule", icon: Calendar, path: "/schedule", color: "bg-accent" },
     { label: "Performance", icon: TrendingUp, path: "/performance", color: "bg-secondary" },
     { label: "Settings", icon: Settings, path: "#", color: "bg-muted-foreground" },
@@ -36,16 +36,21 @@ const AdminDashboard = () => {
             <h1 className="text-2xl font-bold bg-gradient-primary bg-clip-text text-transparent">
               Admin Dashboard
             </h1>
-            <p className="text-sm text-muted-foreground">Stitch Employee Management</p>
+            <p className="text-sm text-muted-foreground">Inpath Tech Employee Management</p>
           </div>
-          <Button 
-            variant="ghost" 
-            onClick={() => navigate("/")}
-            className="gap-2"
-          >
-            <LogOut className="w-4 h-4" />
-            Logout
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button onClick={() => navigate("/employees/new")} className="gap-2">
+              Add Employee
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/")}
+              className="gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              Logout
+            </Button>
+          </div>
         </div>
       </header>
 

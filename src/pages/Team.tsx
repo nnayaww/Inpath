@@ -35,7 +35,7 @@ const Team = () => {
       <div className="relative z-10 w-full max-w-5xl animate-slide-up">
         <Button
           variant="ghost"
-          onClick={() => navigate("/")}
+          onClick={() => navigate("/dashboard")}
           className="mb-6 gap-2 rounded-xl hover:bg-card"
         >
           <ArrowLeft className="w-4 h-4" />

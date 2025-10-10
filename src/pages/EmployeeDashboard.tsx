@@ -1,0 +1,172 @@
+import { useNavigate } from "react-router-dom";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, Clock, Coffee, LogOut, Calendar, Users, BarChart3, Settings } from "lucide-react";
+import Logo from "@/components/Logo";
+
+const EmployeeDashboard = () => {
+  const navigate = useNavigate();
+
+  const activities = [
+    {
+      icon: Clock,
+      title: "Clock In/Out",
+      description: "Record your work hours",
+      color: "from-primary to-accent",
+      path: "/clock-in-out",
+    },
+    {
+      icon: Calendar,
+      title: "Schedule",
+      description: "View your work schedule",
+      color: "from-secondary to-primary",
+      path: "/schedule",
+    },
+    {
+      icon: Users,
+      title: "Team",
+      description: "Connect with colleagues",
+      color: "from-accent to-primary",
+      path: "/team",
+    },
+    {
+      icon: BarChart3,
+      title: "Performance",
+      description: "Track your metrics",
+      color: "from-primary to-secondary",
+      path: "/performance",
+    },
+  ];
+
+  const recentActivity = [
+    { label: "Sign In", sub: "Work", time: "09:00 AM", icon: LogOut, color: "bg-emerald-500/15 text-emerald-600" },
+    { label: "Break Start", sub: "Lunch Break", time: "12:30 PM", icon: Coffee, color: "bg-amber-500/15 text-amber-600" },
+    { label: "Break End", sub: "Lunch Break", time: "01:30 PM", icon: Coffee, color: "bg-sky-500/15 text-sky-600" },
+    { label: "Sign Out", sub: "Work", time: "06:00 PM", icon: LogOut, color: "bg-rose-500/15 text-rose-600" },
+  ];
+
+  const recentLeaves = [
+    { date: "2024-07-15", type: "Sick Leave", status: "Approved" },
+    { date: "2024-07-20", type: "Vacation", status: "Approved" },
+    { date: "2024-08-05", type: "Personal Leave", status: "Pending" },
+  ];
+
+  return (
+    <div className="min-h-screen bg-gradient-subtle p-6">
+      <div className="mx-auto max-w-6xl">
+        <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-card shadow-glow flex items-center justify-center">
+              <Logo className="w-14 h-14 object-contain" />
+            </div>
+            <div>
+              <h1 className="text-3xl font-bold text-foreground">Employee Dashboard</h1>
+              <p className="text-muted-foreground">Manage your work activities</p>
+            </div>
+          </div>
+          <Button variant="outline" onClick={() => navigate("/")} className="gap-2 rounded-xl">
+            <LogOut className="w-4 h-4" />
+            Sign Out
+          </Button>
+        </div>
+
+        {/* Activity Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          {activities.map((activity, index) => {
+            const Icon = activity.icon;
+            return (
+              <Card
+                key={index}
+                onClick={() => navigate(activity.path)}
+                className="group relative overflow-hidden border-border/50 hover:border-primary/50 transition-all duration-300 hover:shadow-glow cursor-pointer rounded-2xl"
+                style={{ animationDelay: `${index * 100}ms` }}
+              >
+                <div className="p-8">
+                  <div className={`inline-flex items-center justify-center w-14 h-14 rounded-xl bg-gradient-to-br ${activity.color} mb-4 group-hover:scale-110 transition-transform duration-300`}>
+                    <Icon className="w-7 h-7 text-white" />
+                  </div>
+                  <h3 className="text-2xl font-bold text-foreground mb-2 group-hover:text-primary transition-colors">
+                    {activity.title}
+                  </h3>
+                  <p className="text-muted-foreground">{activity.description}</p>
+                </div>
+                <div className="absolute inset-0 bg-gradient-primary opacity-0 group-hover:opacity-5 transition-opacity duration-300" />
+              </Card>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+          {/* Recent Activity */}
+          <Card className="lg:col-span-2 p-6 border-border/50">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-gradient-primary text-white flex items-center justify-center">
+                <Clock className="w-5 h-5" />
+              </div>
+              <h2 className="text-xl font-bold text-foreground">Recent Activity</h2>
+            </div>
+            <div className="space-y-3">
+              {recentActivity.map((a, idx) => (
+                <div key={idx} className="flex items-center justify-between p-4 rounded-xl bg-card border border-border/50">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${a.color}`}>
+                      <a.icon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-foreground">{a.label}</p>
+                      <p className="text-xs text-muted-foreground">{a.sub}</p>
+                    </div>
+                  </div>
+                  <div className="text-sm text-muted-foreground">{a.time}</div>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          {/* Leaves */}
+          <Card className="p-6 border-border/50">
+            <h2 className="text-xl font-bold text-foreground mb-4">Recent Leaves</h2>
+            <div className="space-y-3">
+              {recentLeaves.map((l, idx) => (
+                <div key={idx} className="flex items-center justify-between p-4 rounded-xl bg-card border border-border/50">
+                  <div>
+                    <p className="font-medium text-foreground">{l.date}</p>
+                    <p className="text-xs text-muted-foreground">{l.type}</p>
+                  </div>
+                  <Badge variant="secondary">{l.status}</Badge>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        {/* Quick Settings */}
+        <Card className="border-border/50 rounded-2xl p-6 bg-gradient-subtle">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-muted flex items-center justify-center">
+                <Settings className="w-6 h-6 text-foreground" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-foreground">Quick Settings</h3>
+                <p className="text-sm text-muted-foreground">Manage your preferences</p>
+              </div>
+            </div>
+            <Button variant="ghost" className="rounded-xl">
+              Configure
+            </Button>
+          </div>
+        </Card>
+
+        <p className="text-center text-xs text-muted-foreground mt-6">
+          © 2025 Inpath Tech. All rights reserved.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+export default EmployeeDashboard;
+
+
