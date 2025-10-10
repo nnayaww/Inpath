@@ -2,9 +2,82 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { Users, Clock, TrendingUp, Calendar, Settings, LogOut, UserCheck, AlertCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+
+interface ClockRecord {
+  id: string;
+  user_id: string;
+  clock_in: string;
+  clock_out: string | null;
+  location: string | null;
+  profiles: {
+    first_name: string | null;
+    last_name: string | null;
+  };
+}
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [clockRecords, setClockRecords] = useState<ClockRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    checkAuth();
+    fetchClockRecords();
+  }, []);
+
+  const checkAuth = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      navigate("/login");
+    }
+  };
+
+  const fetchClockRecords = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("clock_records")
+        .select(`
+          *,
+          profiles (
+            first_name,
+            last_name
+          )
+        `)
+        .order("clock_in", { ascending: false })
+        .limit(10);
+
+      if (error) throw error;
+      setClockRecords(data || []);
+    } catch (error) {
+      console.error("Error fetching clock records:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load clock records.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const calculateDuration = (clockIn: string, clockOut: string | null) => {
+    if (!clockOut) return "In Progress";
+    const start = new Date(clockIn);
+    const end = new Date(clockOut);
+    const diff = end.getTime() - start.getTime();
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    return `${hours}h ${minutes}m`;
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigate("/login");
+  };
 
   const stats = [
     { title: "Total Employees", value: "48", icon: Users, change: "+12%", trend: "up" },
@@ -44,7 +117,7 @@ const AdminDashboard = () => {
             </Button>
             <Button 
               variant="ghost" 
-              onClick={() => navigate("/")}
+              onClick={handleLogout}
               className="gap-2"
             >
               <LogOut className="w-4 h-4" />
@@ -103,34 +176,45 @@ const AdminDashboard = () => {
             </CardContent>
           </Card>
 
-          {/* Recent Activity */}
+          {/* Clock Records */}
           <Card className="bg-card/50 backdrop-blur-sm border-border lg:col-span-2">
             <CardHeader>
-              <CardTitle className="text-foreground">Recent Activity</CardTitle>
-              <CardDescription>Latest employee updates</CardDescription>
+              <CardTitle className="text-foreground">Recent Clock Records</CardTitle>
+              <CardDescription>Latest employee clock in/out activity</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {recentActivity.map((activity, index) => (
-                  <div 
-                    key={index}
-                    className="flex items-center justify-between p-4 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className={`w-2 h-2 rounded-full ${
-                        activity.status === 'active' ? 'bg-primary animate-pulse' :
-                        activity.status === 'pending' ? 'bg-secondary' :
-                        'bg-muted-foreground'
-                      }`} />
-                      <div>
-                        <p className="font-medium text-foreground">{activity.employee}</p>
-                        <p className="text-sm text-muted-foreground">{activity.action}</p>
+              {loading ? (
+                <p className="text-muted-foreground text-center py-8">Loading...</p>
+              ) : clockRecords.length === 0 ? (
+                <p className="text-muted-foreground text-center py-8">No clock records yet</p>
+              ) : (
+                <div className="space-y-4">
+                  {clockRecords.map((record) => (
+                    <div
+                      key={record.id}
+                      className="flex items-center justify-between p-4 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div className={`w-2 h-2 rounded-full ${
+                          record.clock_out ? 'bg-muted-foreground' : 'bg-primary animate-pulse'
+                        }`} />
+                        <div>
+                          <p className="font-medium text-foreground">
+                            {record.profiles?.first_name} {record.profiles?.last_name}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {new Date(record.clock_in).toLocaleString()}
+                            {record.clock_out && ` - ${new Date(record.clock_out).toLocaleTimeString()}`}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-sm text-muted-foreground font-medium">
+                        {calculateDuration(record.clock_in, record.clock_out)}
                       </div>
                     </div>
-                    <div className="text-sm text-muted-foreground">{activity.time}</div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>

@@ -1,21 +1,140 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, Clock, MapPin, Calendar } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
 const ClockInOut = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [isClockedIn, setIsClockedIn] = useState(false);
-  const [clockInTime, setClockInTime] = useState<string | null>(null);
+  const [clockInTime, setClockInTime] = useState<Date | null>(null);
+  const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState(new Date());
+  const [loading, setLoading] = useState(false);
 
-  const handleClockAction = () => {
-    if (!isClockedIn) {
-      setClockInTime(new Date().toLocaleTimeString());
-      setIsClockedIn(true);
-    } else {
-      setIsClockedIn(false);
-      setClockInTime(null);
+  // Update current time every second
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Check for active clock-in session on mount
+  useEffect(() => {
+    checkActiveSession();
+  }, []);
+
+  const checkActiveSession = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast({
+          title: "Authentication Required",
+          description: "Please log in to use the clock system.",
+          variant: "destructive",
+        });
+        navigate("/login");
+        return;
+      }
+
+      const { data: activeRecord, error } = await supabase
+        .from("clock_records")
+        .select("*")
+        .eq("user_id", user.id)
+        .is("clock_out", null)
+        .order("clock_in", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (activeRecord) {
+        setIsClockedIn(true);
+        setClockInTime(new Date(activeRecord.clock_in));
+        setActiveRecordId(activeRecord.id);
+      }
+    } catch (error) {
+      console.error("Error checking active session:", error);
+    }
+  };
+
+  const calculateDuration = (startTime: Date, endTime: Date) => {
+    const diff = endTime.getTime() - startTime.getTime();
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    return `${hours}h ${minutes}m`;
+  };
+
+  const handleClockAction = async () => {
+    setLoading(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast({
+          title: "Authentication Required",
+          description: "Please log in to continue.",
+          variant: "destructive",
+        });
+        navigate("/login");
+        return;
+      }
+
+      if (!isClockedIn) {
+        // Clock In
+        const clockInTimestamp = new Date();
+        const { data, error } = await supabase
+          .from("clock_records")
+          .insert({
+            user_id: user.id,
+            clock_in: clockInTimestamp.toISOString(),
+            location: "Office",
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        setIsClockedIn(true);
+        setClockInTime(clockInTimestamp);
+        setActiveRecordId(data.id);
+        toast({
+          title: "Clocked In",
+          description: `Started at ${clockInTimestamp.toLocaleTimeString()}`,
+        });
+      } else {
+        // Clock Out
+        const clockOutTimestamp = new Date();
+        const { error } = await supabase
+          .from("clock_records")
+          .update({
+            clock_out: clockOutTimestamp.toISOString(),
+          })
+          .eq("id", activeRecordId);
+
+        if (error) throw error;
+
+        const duration = calculateDuration(clockInTime!, clockOutTimestamp);
+        setIsClockedIn(false);
+        setClockInTime(null);
+        setActiveRecordId(null);
+        toast({
+          title: "Clocked Out",
+          description: `Duration: ${duration}`,
+        });
+      }
+    } catch (error) {
+      console.error("Error handling clock action:", error);
+      toast({
+        title: "Error",
+        description: "Failed to record time. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -49,12 +168,18 @@ const ClockInOut = () => {
             <div className="text-center">
               <p className="text-sm text-muted-foreground mb-2">Current Time</p>
               <p className="text-4xl font-bold text-foreground mb-4">
-                {new Date().toLocaleTimeString()}
+                {currentTime.toLocaleTimeString()}
               </p>
               {isClockedIn && clockInTime && (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">Clocked in at</p>
-                  <p className="text-xl font-semibold text-primary">{clockInTime}</p>
+                  <p className="text-xl font-semibold text-primary">
+                    {clockInTime.toLocaleTimeString()}
+                  </p>
+                  <p className="text-sm text-muted-foreground mt-2">Duration</p>
+                  <p className="text-2xl font-bold text-foreground">
+                    {calculateDuration(clockInTime, currentTime)}
+                  </p>
                 </div>
               )}
             </div>
@@ -64,9 +189,10 @@ const ClockInOut = () => {
             variant={isClockedIn ? "destructive" : "gradient"}
             size="lg"
             onClick={handleClockAction}
+            disabled={loading}
             className="w-full h-14 text-lg font-semibold rounded-xl mb-6"
           >
-            {isClockedIn ? "Clock Out" : "Clock In"}
+            {loading ? "Processing..." : isClockedIn ? "Clock Out" : "Clock In"}
           </Button>
 
           <div className="grid grid-cols-2 gap-4">
@@ -76,8 +202,10 @@ const ClockInOut = () => {
                   <Calendar className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">Today's Hours</p>
-                  <p className="text-lg font-bold text-foreground">8.5h</p>
+                  <p className="text-xs text-muted-foreground">Status</p>
+                  <p className="text-lg font-bold text-foreground">
+                    {isClockedIn ? "Clocked In" : "Clocked Out"}
+                  </p>
                 </div>
               </div>
             </Card>

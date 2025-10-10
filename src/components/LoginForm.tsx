@@ -6,6 +6,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Eye, EyeOff } from "lucide-react";
 import Logo from "./Logo";
 import { useNavigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
 interface LoginFormProps {
   onLogin: () => void;
@@ -15,21 +17,48 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
   const [showPassword, setShowPassword] = useState(false);
   const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
-  const [isEmployee, setIsEmployee] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const { toast } = useToast();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onLogin();
-    // Simple role-based navigation based on selected checkbox
-    if (isAdmin) {
-      navigate("/admin");
-      return;
-    }
-    if (isEmployee) {
-      navigate("/dashboard");
-      return;
+    setLoading(true);
+
+    try {
+      // Use employeeId as email for demo purposes
+      const email = employeeId.includes('@') ? employeeId : `${employeeId}@inpath.tech`;
+      
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) throw error;
+
+      // Check user role
+      const { data: roles } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", data.user.id);
+
+      const isAdmin = roles?.some(r => r.role === "admin" || r.role === "manager");
+
+      toast({
+        title: "Login Successful",
+        description: `Welcome back!`,
+      });
+
+      onLogin();
+      navigate(isAdmin ? "/admin" : "/dashboard");
+    } catch (error: any) {
+      toast({
+        title: "Login Failed",
+        description: error.message || "Invalid credentials",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -84,25 +113,7 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Checkbox id="employee-check" checked={isEmployee} onCheckedChange={(v) => setIsEmployee(!!v)} />
-              <label
-                htmlFor="employee-check"
-                className="text-sm text-muted-foreground cursor-pointer select-none"
-              >
-                Employee
-              </label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <Checkbox id="admin-check" checked={isAdmin} onCheckedChange={(v) => setIsAdmin(!!v)} />
-              <label
-                htmlFor="admin-check"
-                className="text-sm text-muted-foreground cursor-pointer select-none"
-              >
-                Admin
-              </label>
-            </div>
+          <div className="flex items-center justify-end">
             <a href="#" className="text-sm text-primary hover:text-accent transition-colors font-medium">
               Forgot password?
             </a>
@@ -113,8 +124,9 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
             variant="gradient"
             size="lg"
             className="w-full h-12 text-base font-semibold rounded-xl"
+            disabled={loading}
           >
-            Sign In
+            {loading ? "Signing in..." : "Sign In"}
           </Button>
 
           <p className="text-center text-sm text-muted-foreground">
