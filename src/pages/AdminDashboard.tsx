@@ -230,7 +230,7 @@ const AdminDashboard = () => {
 
   const quickActions = [
     { label: "Manage Team", icon: Users, path: "/employees", color: "bg-primary" },
-    { label: "View Schedule", icon: Calendar, path: "/schedule", color: "bg-accent" },
+    { label: "Leave Requests", icon: Calendar, path: "/leave-management", color: "bg-accent" },
     { label: "Performance", icon: TrendingUp, path: "/performance", color: "bg-secondary" },
     { label: "Settings", icon: Settings, path: "#", color: "bg-muted-foreground" },
   ];

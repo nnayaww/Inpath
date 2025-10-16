@@ -188,6 +188,22 @@ const EmployeeDashboard = () => {
   useEffect(() => {
     fetchRecentActivity();
     fetchRecentLeaves();
+
+    // Real-time subscription for leave requests
+    const leaveChannel = supabase
+      .channel('employee_leave_changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'leave_requests'
+      }, () => {
+        fetchRecentLeaves();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(leaveChannel);
+    };
   }, []);
 
   const fetchRecentActivity = async () => {
