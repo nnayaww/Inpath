@@ -89,16 +89,6 @@ const AddEmployee = () => {
       // Wait a moment for the trigger to create the profile and role
       await new Promise(resolve => setTimeout(resolve, 1000));
 
-      // Auto-confirm the user to skip email confirmation
-      const { error: confirmError } = await supabase.rpc('auto_confirm_user', {
-        user_id: authData.user.id
-      });
-
-      if (confirmError) {
-        console.warn('Could not confirm user email:', confirmError);
-        // Don't throw here as the user was created successfully
-      }
-
       // Update the role to the selected role (default is employee from trigger)
       if (formData.role !== 'employee') {
         const { error: roleError } = await supabase

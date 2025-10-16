@@ -75,18 +75,30 @@ const AdminDashboard = () => {
     try {
       const { data, error } = await supabase
         .from("clock_records")
-        .select(`
-          *,
-          profiles (
-            first_name,
-            last_name
-          )
-        `)
+        .select("*")
         .order("clock_in", { ascending: false })
         .limit(20);
 
       if (error) throw error;
-      setClockRecords(data || []);
+
+      // Fetch profile data separately for each record
+      if (data) {
+        const recordsWithProfiles = await Promise.all(
+          data.map(async (record) => {
+            const { data: profile } = await supabase
+              .from('profiles')
+              .select('first_name, last_name')
+              .eq('user_id', record.user_id)
+              .maybeSingle();
+            
+            return {
+              ...record,
+              profiles: profile || { first_name: 'Unknown', last_name: 'User' }
+            };
+          })
+        );
+        setClockRecords(recordsWithProfiles);
+      }
     } catch (error) {
       console.error("Error fetching clock records:", error);
       toast({

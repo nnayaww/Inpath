@@ -46,17 +46,17 @@ const Employees = () => {
 
   const fetchEmployees = async () => {
     try {
-      const { data, error } = await supabase
+      const { data: profiles, error } = await supabase
         .from('profiles')
-        .select(`
-          user_id,
-          first_name,
-          last_name,
-          user_roles!inner(role)
-        `)
+        .select('user_id, first_name, last_name')
         .order('created_at', { ascending: false });
 
       if (error) throw error;
+
+      // Get roles for each user
+      const { data: roles } = await supabase
+        .from('user_roles')
+        .select('user_id, role');
 
       // Get active clock records to determine status
       const { data: activeRecords } = await supabase
@@ -65,12 +65,13 @@ const Employees = () => {
         .is('clock_out', null);
 
       const activeUserIds = new Set(activeRecords?.map(record => record.user_id) || []);
+      const roleMap = new Map(roles?.map(r => [r.user_id, r.role]) || []);
 
-      const employeesWithStatus = data?.map(employee => ({
+      const employeesWithStatus = profiles?.map(employee => ({
         user_id: employee.user_id,
         first_name: employee.first_name,
         last_name: employee.last_name,
-        role: employee.user_roles[0]?.role || 'employee',
+        role: roleMap.get(employee.user_id) || 'employee',
         is_active: activeUserIds.has(employee.user_id)
       })) || [];
 
