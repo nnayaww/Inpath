@@ -3,18 +3,95 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Calendar, Plus, Search, User, UserRound } from "lucide-react";
+import { Calendar, Plus, Search, User, UserRound, RefreshCw, Clock } from "lucide-react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+
+interface Employee {
+  user_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  role: string;
+  is_active: boolean;
+  last_activity?: string;
+}
 
 const Employees = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const employees = [
-    { name: "Ethan Harper", department: "Engineering", status: "Active", last: "Logged in 2 hours ago" },
-    { name: "Olivia Bennett", department: "Marketing", status: "Inactive", last: "Logged out 3 days ago" },
-    { name: "Noah Carter", department: "Sales", status: "Active", last: "Logged in 1 hour ago" },
-    { name: "Ava Davis", department: "HR", status: "Active", last: "Logged in 4 hours ago" },
-    { name: "Liam Evans", department: "Finance", status: "Inactive", last: "Logged out 1 week ago" },
-  ];
+  useEffect(() => {
+    fetchEmployees();
+    
+    // Set up real-time subscription
+    const channel = supabase
+      .channel('employees_changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'profiles'
+      }, () => {
+        fetchEmployees();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const fetchEmployees = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select(`
+          user_id,
+          first_name,
+          last_name,
+          user_roles!inner(role)
+        `)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      // Get active clock records to determine status
+      const { data: activeRecords } = await supabase
+        .from('clock_records')
+        .select('user_id')
+        .is('clock_out', null);
+
+      const activeUserIds = new Set(activeRecords?.map(record => record.user_id) || []);
+
+      const employeesWithStatus = data?.map(employee => ({
+        user_id: employee.user_id,
+        first_name: employee.first_name,
+        last_name: employee.last_name,
+        role: employee.user_roles[0]?.role || 'employee',
+        is_active: activeUserIds.has(employee.user_id)
+      })) || [];
+
+      setEmployees(employeesWithStatus);
+    } catch (error) {
+      console.error('Error fetching employees:', error);
+      toast({
+        title: "Error",
+        description: "Failed to load employees.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredEmployees = employees.filter(emp => {
+    const fullName = `${emp.first_name || ''} ${emp.last_name || ''}`.toLowerCase();
+    const search = searchTerm.toLowerCase();
+    return fullName.includes(search) || emp.role.includes(search);
+  });
 
   return (
     <div className="min-h-screen bg-gradient-subtle p-6">
@@ -28,6 +105,9 @@ const Employees = () => {
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => navigate("/admin")}>Back to Admin</Button>
+            <Button variant="outline" onClick={fetchEmployees} className="gap-2">
+              <RefreshCw className="w-4 h-4" /> Refresh
+            </Button>
             <Button onClick={() => navigate("/employees/new")} className="gap-2">
               <Plus className="w-4 h-4" /> Add Employee
             </Button>
@@ -40,32 +120,76 @@ const Employees = () => {
             <div className="flex items-center gap-3 mb-4">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input placeholder="Search employees by name, department..." className="pl-9" />
+                <Input 
+                  placeholder="Search employees by name or role..." 
+                  className="pl-9" 
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
               </div>
             </div>
 
-            <div className="divide-y divide-border/50">
-              {employees.map((emp, idx) => (
-                <div key={idx} className="flex items-center justify-between py-4">
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
-                      <User className="w-5 h-5 text-muted-foreground" />
+            {loading ? (
+              <div className="text-center py-8">
+                <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-muted-foreground" />
+                <p className="text-muted-foreground">Loading employees...</p>
+              </div>
+            ) : filteredEmployees.length === 0 ? (
+              <div className="text-center py-8">
+                <UserRound className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+                <p className="text-muted-foreground mb-2">No employees found</p>
+                <p className="text-sm text-muted-foreground">
+                  {searchTerm ? 'Try adjusting your search terms' : 'Add your first employee to get started'}
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-border/50">
+                {filteredEmployees.map((emp) => (
+                  <div key={emp.user_id} className="flex items-center justify-between py-4">
+                    <div className="flex items-center gap-4">
+                      <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
+                        <User className="w-5 h-5 text-muted-foreground" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-foreground">
+                          {emp.first_name} {emp.last_name}
+                        </p>
+                        <p className="text-xs text-muted-foreground capitalize">
+                          {emp.role} • ID: {emp.user_id.slice(0, 8)}...
+                        </p>
+                      </div>
+                    </div>
+                    <div className="hidden md:block text-sm">
+                      <span className={`px-2 py-1 rounded-full text-xs flex items-center gap-1 ${
+                        emp.is_active 
+                          ? 'bg-green-100 text-green-700' 
+                          : 'bg-gray-100 text-gray-600'
+                      }`}>
+                        {emp.is_active ? (
+                          <>
+                            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                            Clocked In
+                          </>
+                        ) : (
+                          <>
+                            <div className="w-2 h-2 rounded-full bg-gray-400" />
+                            Clocked Out
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    <div className="text-sm text-muted-foreground hidden md:block">
+                      {emp.is_active ? 'Currently Working' : 'Available'}
                     </div>
                     <div>
-                      <p className="font-medium text-foreground">{emp.name}</p>
-                      <p className="text-xs text-muted-foreground">{emp.department}</p>
+                      <Button variant="link" className="p-0" onClick={() => navigate(`/employees/${emp.user_id}`)}>
+                        View Details
+                      </Button>
                     </div>
                   </div>
-                  <div className="hidden md:block text-sm">
-                    <span className={`px-2 py-1 rounded-full text-xs ${emp.status === 'Active' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>{emp.status}</span>
-                  </div>
-                  <div className="text-sm text-muted-foreground hidden md:block">{emp.last}</div>
-                  <div>
-                    <Button variant="link" className="p-0" onClick={() => navigate("/dashboard")}>View Details</Button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </Card>
 
           {/* Manual Activity Entry */}
@@ -77,8 +201,10 @@ const Employees = () => {
                   <SelectValue placeholder="Select an employee" />
                 </SelectTrigger>
                 <SelectContent>
-                  {employees.map((e) => (
-                    <SelectItem key={e.name} value={e.name}>{e.name}</SelectItem>
+                  {employees.map((emp) => (
+                    <SelectItem key={emp.user_id} value={emp.user_id}>
+                      {emp.first_name} {emp.last_name}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>

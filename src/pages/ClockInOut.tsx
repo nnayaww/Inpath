@@ -23,9 +23,26 @@ const ClockInOut = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Check for active clock-in session on mount
+  // Check for active clock-in session on mount and set up real-time subscriptions
   useEffect(() => {
     checkActiveSession();
+    
+    // Set up real-time subscription for clock records
+    const channel = supabase
+      .channel('clock_records_changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'clock_records'
+      }, (payload) => {
+        // Refresh the session status when clock records change
+        checkActiveSession();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const checkActiveSession = async () => {
@@ -56,6 +73,10 @@ const ClockInOut = () => {
         setIsClockedIn(true);
         setClockInTime(new Date(activeRecord.clock_in));
         setActiveRecordId(activeRecord.id);
+      } else {
+        setIsClockedIn(false);
+        setClockInTime(null);
+        setActiveRecordId(null);
       }
     } catch (error) {
       console.error("Error checking active session:", error);
@@ -102,7 +123,7 @@ const ClockInOut = () => {
         setClockInTime(clockInTimestamp);
         setActiveRecordId(data.id);
         toast({
-          title: "Clocked In",
+          title: "✅ Clocked In Successfully",
           description: `Started at ${clockInTimestamp.toLocaleTimeString()}`,
         });
       } else {
@@ -122,8 +143,8 @@ const ClockInOut = () => {
         setClockInTime(null);
         setActiveRecordId(null);
         toast({
-          title: "Clocked Out",
-          description: `Duration: ${duration}`,
+          title: "🕐 Clocked Out Successfully",
+          description: `Duration: ${duration} | Ended at ${clockOutTimestamp.toLocaleTimeString()}`,
         });
       }
     } catch (error) {

@@ -1,7 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
-import { Users, Clock, TrendingUp, Calendar, Settings, LogOut, UserCheck, AlertCircle } from "lucide-react";
+import { Users, Clock, TrendingUp, Calendar, Settings, LogOut, UserCheck, AlertCircle, Activity, Timer, CheckCircle, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -18,15 +18,50 @@ interface ClockRecord {
   };
 }
 
+interface EmployeeStatus {
+  user_id: string;
+  name: string;
+  status: 'in' | 'out';
+  clock_in_time?: string;
+  duration?: string;
+}
+
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [clockRecords, setClockRecords] = useState<ClockRecord[]>([]);
+  const [employeeStatuses, setEmployeeStatuses] = useState<EmployeeStatus[]>([]);
   const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({
+    totalEmployees: 0,
+    clockedIn: 0,
+    clockedOut: 0,
+    avgHoursToday: 0
+  });
 
   useEffect(() => {
     checkAuth();
     fetchClockRecords();
+    fetchEmployeeStatuses();
+    fetchStats();
+    
+    // Set up real-time subscriptions
+    const clockChannel = supabase
+      .channel('admin_clock_records')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'clock_records'
+      }, () => {
+        fetchClockRecords();
+        fetchEmployeeStatuses();
+        fetchStats();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(clockChannel);
+    };
   }, []);
 
   const checkAuth = async () => {
@@ -48,7 +83,7 @@ const AdminDashboard = () => {
           )
         `)
         .order("clock_in", { ascending: false })
-        .limit(10);
+        .limit(20);
 
       if (error) throw error;
       setClockRecords(data || []);
@@ -61,6 +96,94 @@ const AdminDashboard = () => {
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchEmployeeStatuses = async () => {
+    try {
+      const { data: profiles, error: profilesError } = await supabase
+        .from("profiles")
+        .select("user_id, first_name, last_name");
+
+      if (profilesError) throw profilesError;
+
+      const { data: activeRecords, error: recordsError } = await supabase
+        .from("clock_records")
+        .select("user_id, clock_in")
+        .is("clock_out", null);
+
+      if (recordsError) throw recordsError;
+
+      const statuses: EmployeeStatus[] = profiles?.map(profile => {
+        const activeRecord = activeRecords?.find(record => record.user_id === profile.user_id);
+        const name = `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || 'Unknown Employee';
+        
+        if (activeRecord) {
+          const clockInTime = new Date(activeRecord.clock_in);
+          const duration = calculateDuration(activeRecord.clock_in, null);
+          return {
+            user_id: profile.user_id,
+            name,
+            status: 'in' as const,
+            clock_in_time: clockInTime.toLocaleTimeString(),
+            duration
+          };
+        } else {
+          return {
+            user_id: profile.user_id,
+            name,
+            status: 'out' as const
+          };
+        }
+      }) || [];
+
+      setEmployeeStatuses(statuses);
+    } catch (error) {
+      console.error("Error fetching employee statuses:", error);
+    }
+  };
+
+  const fetchStats = async () => {
+    try {
+      const { data: profiles, error: profilesError } = await supabase
+        .from("profiles")
+        .select("user_id");
+
+      if (profilesError) throw profilesError;
+
+      const { data: todayRecords, error: todayError } = await supabase
+        .from("clock_records")
+        .select("clock_in, clock_out")
+        .gte("clock_in", new Date().toISOString().split('T')[0]);
+
+      if (todayError) throw todayError;
+
+      const totalEmployees = profiles?.length || 0;
+      const clockedIn = employeeStatuses.filter(emp => emp.status === 'in').length;
+      const clockedOut = totalEmployees - clockedIn;
+
+      // Calculate average hours worked today
+      const completedRecords = todayRecords?.filter(record => record.clock_out) || [];
+      const totalHours = completedRecords.reduce((total, record) => {
+        if (record.clock_out) {
+          const start = new Date(record.clock_in);
+          const end = new Date(record.clock_out);
+          const diff = end.getTime() - start.getTime();
+          return total + (diff / (1000 * 60 * 60));
+        }
+        return total;
+      }, 0);
+      
+      const avgHoursToday = completedRecords.length > 0 ? totalHours / completedRecords.length : 0;
+
+      setStats({
+        totalEmployees,
+        clockedIn,
+        clockedOut,
+        avgHoursToday: Math.round(avgHoursToday * 10) / 10
+      });
+    } catch (error) {
+      console.error("Error fetching stats:", error);
     }
   };
 
@@ -79,11 +202,11 @@ const AdminDashboard = () => {
     navigate("/login");
   };
 
-  const stats = [
-    { title: "Total Employees", value: "48", icon: Users, change: "+12%", trend: "up" },
-    { title: "Clocked In", value: "32", icon: UserCheck, change: "Today", trend: "neutral" },
-    { title: "Avg. Hours/Week", value: "38.5", icon: Clock, change: "+2.3h", trend: "up" },
-    { title: "Performance Score", value: "94%", icon: TrendingUp, change: "+5%", trend: "up" },
+  const statsData = [
+    { title: "Total Employees", value: stats.totalEmployees.toString(), icon: Users, change: "Active", trend: "neutral" },
+    { title: "Currently Clocked In", value: stats.clockedIn.toString(), icon: UserCheck, change: "Live", trend: "up" },
+    { title: "Avg Hours Today", value: stats.avgHoursToday.toString(), icon: Clock, change: "Today", trend: "neutral" },
+    { title: "Clocked Out", value: stats.clockedOut.toString(), icon: XCircle, change: "Available", trend: "neutral" },
   ];
 
   const recentActivity = [
@@ -130,7 +253,7 @@ const AdminDashboard = () => {
       <main className="container mx-auto px-6 py-8">
         {/* Stats Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {stats.map((stat, index) => (
+          {statsData.map((stat, index) => (
             <Card 
               key={index} 
               className="bg-card/50 backdrop-blur-sm border-border hover:shadow-glow transition-all duration-300 animate-slide-up"
@@ -152,7 +275,56 @@ const AdminDashboard = () => {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-6">
+          {/* Live Employee Status */}
+          <Card className="bg-card/50 backdrop-blur-sm border-border lg:col-span-2">
+            <CardHeader>
+              <CardTitle className="text-foreground flex items-center gap-2">
+                <Activity className="w-5 h-5 text-primary animate-pulse" />
+                Live Employee Status
+              </CardTitle>
+              <CardDescription>Real-time clock in/out status</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <p className="text-muted-foreground text-center py-8">Loading...</p>
+              ) : (
+                <div className="space-y-3 max-h-96 overflow-y-auto">
+                  {employeeStatuses.map((employee) => (
+                    <div
+                      key={employee.user_id}
+                      className="flex items-center justify-between p-3 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={`w-3 h-3 rounded-full ${
+                          employee.status === 'in' ? 'bg-green-500 animate-pulse' : 'bg-gray-400'
+                        }`} />
+                        <div>
+                          <p className="font-medium text-foreground">{employee.name}</p>
+                          {employee.status === 'in' && employee.clock_in_time && (
+                            <p className="text-sm text-muted-foreground">
+                              Clocked in at {employee.clock_in_time}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className={`text-sm font-medium ${
+                          employee.status === 'in' ? 'text-green-600' : 'text-gray-500'
+                        }`}>
+                          {employee.status === 'in' ? '🟢 Active' : '⚪ Offline'}
+                        </p>
+                        {employee.duration && (
+                          <p className="text-xs text-muted-foreground">{employee.duration}</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Quick Actions */}
           <Card className="bg-card/50 backdrop-blur-sm border-border lg:col-span-1">
             <CardHeader>
@@ -177,7 +349,7 @@ const AdminDashboard = () => {
           </Card>
 
           {/* Clock Records */}
-          <Card className="bg-card/50 backdrop-blur-sm border-border lg:col-span-2">
+          <Card className="bg-card/50 backdrop-blur-sm border-border lg:col-span-1">
             <CardHeader>
               <CardTitle className="text-foreground">Recent Clock Records</CardTitle>
               <CardDescription>Latest employee clock in/out activity</CardDescription>
@@ -188,33 +360,119 @@ const AdminDashboard = () => {
               ) : clockRecords.length === 0 ? (
                 <p className="text-muted-foreground text-center py-8">No clock records yet</p>
               ) : (
-                <div className="space-y-4">
-                  {clockRecords.map((record) => (
+                <div className="space-y-3 max-h-96 overflow-y-auto">
+                  {clockRecords.slice(0, 10).map((record) => (
                     <div
                       key={record.id}
-                      className="flex items-center justify-between p-4 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
+                      className="flex items-center justify-between p-3 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
                     >
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-3">
                         <div className={`w-2 h-2 rounded-full ${
                           record.clock_out ? 'bg-muted-foreground' : 'bg-primary animate-pulse'
                         }`} />
                         <div>
-                          <p className="font-medium text-foreground">
+                          <p className="font-medium text-foreground text-sm">
                             {record.profiles?.first_name} {record.profiles?.last_name}
                           </p>
-                          <p className="text-sm text-muted-foreground">
-                            {new Date(record.clock_in).toLocaleString()}
+                          <p className="text-xs text-muted-foreground">
+                            {new Date(record.clock_in).toLocaleTimeString()}
                             {record.clock_out && ` - ${new Date(record.clock_out).toLocaleTimeString()}`}
                           </p>
                         </div>
                       </div>
-                      <div className="text-sm text-muted-foreground font-medium">
+                      <div className="text-xs text-muted-foreground font-medium">
                         {calculateDuration(record.clock_in, record.clock_out)}
                       </div>
                     </div>
                   ))}
                 </div>
               )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Detailed Time Tracking Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          {/* Today's Summary */}
+          <Card className="bg-card/50 backdrop-blur-sm border-border">
+            <CardHeader>
+              <CardTitle className="text-foreground flex items-center gap-2">
+                <Timer className="w-5 h-5 text-secondary" />
+                Today's Time Summary
+              </CardTitle>
+              <CardDescription>Overview of today's working hours</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <p className="text-muted-foreground text-center py-8">Loading...</p>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="text-center p-4 rounded-lg bg-primary/10">
+                      <p className="text-2xl font-bold text-primary">{stats.clockedIn}</p>
+                      <p className="text-sm text-muted-foreground">Currently Working</p>
+                    </div>
+                    <div className="text-center p-4 rounded-lg bg-secondary/10">
+                      <p className="text-2xl font-bold text-secondary">{stats.avgHoursToday}h</p>
+                      <p className="text-sm text-muted-foreground">Avg Hours Today</p>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium text-foreground">Recent Activity:</p>
+                    {clockRecords.slice(0, 5).map((record) => (
+                      <div key={record.id} className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">
+                          {record.profiles?.first_name} {record.profiles?.last_name}
+                        </span>
+                        <span className="text-foreground">
+                          {record.clock_out ? 'Completed' : 'In Progress'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Weekly Overview */}
+          <Card className="bg-card/50 backdrop-blur-sm border-border">
+            <CardHeader>
+              <CardTitle className="text-foreground flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-accent" />
+                This Week Overview
+              </CardTitle>
+              <CardDescription>Weekly attendance and hours tracking</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="grid grid-cols-7 gap-2">
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, index) => (
+                    <div key={day} className="text-center">
+                      <p className="text-xs text-muted-foreground mb-1">{day}</p>
+                      <div className={`w-8 h-8 rounded-full mx-auto flex items-center justify-center text-xs ${
+                        index < 5 ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-400'
+                      }`}>
+                        {index < 5 ? '✓' : '—'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Week Total Hours</span>
+                    <span className="text-foreground font-medium">42.5h</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Attendance Rate</span>
+                    <span className="text-green-600 font-medium">100%</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Avg Daily Hours</span>
+                    <span className="text-foreground font-medium">8.5h</span>
+                  </div>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>

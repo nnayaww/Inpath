@@ -2,11 +2,153 @@ import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Clock, Coffee, LogOut, Calendar, Users, BarChart3, Settings } from "lucide-react";
+import { ArrowLeft, Clock, Coffee, LogOut, Calendar, Users, BarChart3, Settings, Timer, CheckCircle, XCircle } from "lucide-react";
 import Logo from "@/components/Logo";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
 const EmployeeDashboard = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [currentTime, setCurrentTime] = useState(new Date());
+  const [isClockedIn, setIsClockedIn] = useState(false);
+  const [clockInTime, setClockInTime] = useState<Date | null>(null);
+  const [todayHours, setTodayHours] = useState(0);
+  const [weeklyHours, setWeeklyHours] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  // Update current time every second
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Check clock status and fetch data
+  useEffect(() => {
+    checkClockStatus();
+    fetchTimeData();
+    
+    // Set up real-time subscription
+    const channel = supabase
+      .channel('employee_clock_status')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'clock_records'
+      }, () => {
+        checkClockStatus();
+        fetchTimeData();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const checkClockStatus = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data: activeRecord, error } = await supabase
+        .from("clock_records")
+        .select("*")
+        .eq("user_id", user.id)
+        .is("clock_out", null)
+        .order("clock_in", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (activeRecord) {
+        setIsClockedIn(true);
+        setClockInTime(new Date(activeRecord.clock_in));
+      } else {
+        setIsClockedIn(false);
+        setClockInTime(null);
+      }
+    } catch (error) {
+      console.error("Error checking clock status:", error);
+    }
+  };
+
+  const fetchTimeData = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const today = new Date().toISOString().split('T')[0];
+      const weekStart = new Date();
+      weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+
+      // Fetch today's hours
+      const { data: todayRecords, error: todayError } = await supabase
+        .from("clock_records")
+        .select("clock_in, clock_out")
+        .eq("user_id", user.id)
+        .gte("clock_in", today);
+
+      if (todayError) throw todayError;
+
+      // Fetch weekly hours
+      const { data: weekRecords, error: weekError } = await supabase
+        .from("clock_records")
+        .select("clock_in, clock_out")
+        .eq("user_id", user.id)
+        .gte("clock_in", weekStart.toISOString());
+
+      if (weekError) throw weekError;
+
+      // Calculate today's hours
+      const todayHoursWorked = (todayRecords || []).reduce((total, record) => {
+        if (record.clock_out) {
+          const start = new Date(record.clock_in);
+          const end = new Date(record.clock_out);
+          return total + (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+        } else if (isClockedIn && clockInTime) {
+          // Add current session hours
+          const start = new Date(record.clock_in);
+          const now = new Date();
+          return total + (now.getTime() - start.getTime()) / (1000 * 60 * 60);
+        }
+        return total;
+      }, 0);
+
+      // Calculate weekly hours
+      const weekHoursWorked = (weekRecords || []).reduce((total, record) => {
+        if (record.clock_out) {
+          const start = new Date(record.clock_in);
+          const end = new Date(record.clock_out);
+          return total + (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+        }
+        return total;
+      }, 0);
+
+      setTodayHours(Math.round(todayHoursWorked * 10) / 10);
+      setWeeklyHours(Math.round(weekHoursWorked * 10) / 10);
+    } catch (error) {
+      console.error("Error fetching time data:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const calculateDuration = (startTime: Date, endTime: Date) => {
+    const diff = endTime.getTime() - startTime.getTime();
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    return `${hours}h ${minutes}m`;
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigate("/login");
+  };
 
   const activities = [
     {
@@ -65,11 +207,83 @@ const EmployeeDashboard = () => {
               <p className="text-muted-foreground">Manage your work activities</p>
             </div>
           </div>
-          <Button variant="outline" onClick={() => navigate("/")} className="gap-2 rounded-xl">
+          <Button variant="outline" onClick={handleLogout} className="gap-2 rounded-xl">
             <LogOut className="w-4 h-4" />
             Sign Out
           </Button>
         </div>
+
+        {/* Real-time Status Card */}
+        <Card className="mb-8 border-border/50 rounded-2xl bg-gradient-subtle">
+          <div className="p-6">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              {/* Current Time */}
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
+                  <Clock className="w-8 h-8 text-primary" />
+                </div>
+                <p className="text-sm text-muted-foreground mb-1">Current Time</p>
+                <p className="text-2xl font-bold text-foreground">
+                  {currentTime.toLocaleTimeString()}
+                </p>
+              </div>
+
+              {/* Clock Status */}
+              <div className="text-center">
+                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-3 ${
+                  isClockedIn ? 'bg-green-100' : 'bg-gray-100'
+                }`}>
+                  {isClockedIn ? (
+                    <CheckCircle className="w-8 h-8 text-green-600" />
+                  ) : (
+                    <XCircle className="w-8 h-8 text-gray-600" />
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground mb-1">Status</p>
+                <p className={`text-2xl font-bold ${
+                  isClockedIn ? 'text-green-600' : 'text-gray-600'
+                }`}>
+                  {isClockedIn ? 'Clocked In' : 'Clocked Out'}
+                </p>
+                {isClockedIn && clockInTime && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Since {clockInTime.toLocaleTimeString()}
+                  </p>
+                )}
+              </div>
+
+              {/* Today's Hours */}
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-2xl bg-secondary/10 flex items-center justify-center mx-auto mb-3">
+                  <Timer className="w-8 h-8 text-secondary" />
+                </div>
+                <p className="text-sm text-muted-foreground mb-1">Today's Hours</p>
+                <p className="text-2xl font-bold text-foreground">
+                  {todayHours}h
+                </p>
+                {isClockedIn && clockInTime && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    +{calculateDuration(clockInTime, currentTime)}
+                  </p>
+                )}
+              </div>
+
+              {/* Weekly Hours */}
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-2xl bg-accent/10 flex items-center justify-center mx-auto mb-3">
+                  <BarChart3 className="w-8 h-8 text-accent" />
+                </div>
+                <p className="text-sm text-muted-foreground mb-1">This Week</p>
+                <p className="text-2xl font-bold text-foreground">
+                  {weeklyHours}h
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {Math.round(weeklyHours / 5)}h avg/day
+                </p>
+              </div>
+            </div>
+          </div>
+        </Card>
 
         {/* Activity Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
