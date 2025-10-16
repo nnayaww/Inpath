@@ -2,17 +2,78 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, Users, Mail, Phone } from "lucide-react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
 const Team = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [teamMembers, setTeamMembers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const teamMembers = [
-    { name: "Sarah Johnson", role: "Manager", department: "Operations", status: "online" },
-    { name: "Michael Chen", role: "Team Lead", department: "Sales", status: "online" },
-    { name: "Emily Rodriguez", role: "Senior Associate", department: "Operations", status: "away" },
-    { name: "David Kim", role: "Associate", department: "Sales", status: "offline" },
-    { name: "Jessica Brown", role: "Specialist", department: "Support", status: "online" },
-  ];
+  useEffect(() => {
+    fetchTeamMembers();
+
+    // Real-time subscription
+    const channel = supabase
+      .channel('profiles_changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'profiles'
+      }, () => {
+        fetchTeamMembers();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const fetchTeamMembers = async () => {
+    try {
+      const { data: profiles, error } = await supabase
+        .from('profiles')
+        .select('user_id, first_name, last_name, phone')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      // Get roles for each user
+      const { data: roles } = await supabase
+        .from('user_roles')
+        .select('user_id, role');
+
+      // Check who is currently clocked in
+      const { data: activeRecords } = await supabase
+        .from('clock_records')
+        .select('user_id')
+        .is('clock_out', null);
+
+      const roleMap = new Map(roles?.map(r => [r.user_id, r.role]) || []);
+      const activeUserIds = new Set(activeRecords?.map(r => r.user_id) || []);
+
+      const membersWithStatus = profiles?.map(member => ({
+        ...member,
+        name: `${member.first_name || ''} ${member.last_name || ''}`.trim() || 'Unknown',
+        role: roleMap.get(member.user_id) || 'employee',
+        status: activeUserIds.has(member.user_id) ? 'online' : 'offline'
+      })) || [];
+
+      setTeamMembers(membersWithStatus);
+    } catch (error) {
+      console.error('Error fetching team members:', error);
+      toast({
+        title: "Error",
+        description: "Failed to load team members",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -52,42 +113,38 @@ const Team = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {teamMembers.map((member, index) => (
-              <Card
-                key={index}
-                className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow"
-              >
-                <div className="flex items-start gap-4">
-                  <div className="relative">
-                    <div className="w-14 h-14 rounded-xl bg-gradient-primary flex items-center justify-center text-white text-lg font-bold">
-                      {member.name.split(" ").map((n) => n[0]).join("")}
+            {loading ? (
+              <p className="text-center text-muted-foreground col-span-2">Loading team members...</p>
+            ) : teamMembers.length === 0 ? (
+              <p className="text-center text-muted-foreground col-span-2">No team members found</p>
+            ) : (
+              teamMembers.map((member, index) => (
+                <Card
+                  key={member.user_id}
+                  className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow"
+                >
+                  <div className="flex items-start gap-4">
+                    <div className="relative">
+                      <div className="w-14 h-14 rounded-xl bg-gradient-primary flex items-center justify-center text-white text-lg font-bold">
+                        {member.name.split(" ").map((n: string) => n[0]).join("")}
+                      </div>
+                      <div
+                        className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-card ${getStatusColor(
+                          member.status
+                        )}`}
+                      />
                     </div>
-                    <div
-                      className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-card ${getStatusColor(
-                        member.status
-                      )}`}
-                    />
+                    <div className="flex-1">
+                      <h3 className="text-lg font-bold text-foreground">{member.name}</h3>
+                      <p className="text-sm text-muted-foreground mb-1 capitalize">{member.role}</p>
+                      {member.phone && (
+                        <p className="text-xs text-muted-foreground">{member.phone}</p>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-bold text-foreground">{member.name}</h3>
-                    <p className="text-sm text-muted-foreground mb-1">{member.role}</p>
-                    <span className="inline-block px-2 py-1 rounded-lg text-xs font-medium bg-muted text-foreground">
-                      {member.department}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex gap-2 mt-4">
-                  <Button variant="outline" size="sm" className="flex-1 rounded-xl gap-2">
-                    <Mail className="w-4 h-4" />
-                    Email
-                  </Button>
-                  <Button variant="outline" size="sm" className="flex-1 rounded-xl gap-2">
-                    <Phone className="w-4 h-4" />
-                    Call
-                  </Button>
-                </div>
-              </Card>
-            ))}
+                </Card>
+              ))
+            )}
           </div>
         </div>
       </div>

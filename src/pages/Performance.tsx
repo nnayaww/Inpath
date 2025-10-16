@@ -2,21 +2,114 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, BarChart3, TrendingUp, Award, Target } from "lucide-react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
 const Performance = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [metrics, setMetrics] = useState({
+    attendanceRate: 0,
+    totalDays: 0,
+    totalHours: 0,
+  });
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const metrics = [
-    { label: "Attendance Rate", value: "98%", icon: Target, color: "from-primary to-accent" },
-    { label: "Productivity Score", value: "92", icon: TrendingUp, color: "from-secondary to-primary" },
-    { label: "Tasks Completed", value: "247", icon: Award, color: "from-accent to-secondary" },
-  ];
+  useEffect(() => {
+    fetchPerformanceData();
 
-  const recentAchievements = [
-    { title: "Perfect Attendance", description: "30 days without absence", date: "Jan 2025" },
-    { title: "Top Performer", description: "Highest productivity this quarter", date: "Dec 2024" },
-    { title: "Team Player", description: "Helped 15+ colleagues", date: "Dec 2024" },
-  ];
+    // Real-time subscription
+    const channel = supabase
+      .channel('performance_changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'clock_records'
+      }, () => {
+        fetchPerformanceData();
+      })
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'performance_reviews'
+      }, () => {
+        fetchPerformanceData();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const fetchPerformanceData = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      // Calculate attendance from clock records (last 30 days)
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+      const { data: clockRecords, error: clockError } = await supabase
+        .from('clock_records')
+        .select('clock_in, clock_out')
+        .eq('user_id', user.id)
+        .gte('clock_in', thirtyDaysAgo.toISOString());
+
+      if (clockError) throw clockError;
+
+      // Calculate unique days worked
+      const daysWorked = new Set(
+        clockRecords?.map(record => 
+          new Date(record.clock_in).toISOString().split('T')[0]
+        ) || []
+      ).size;
+
+      // Calculate total hours
+      const totalHours = (clockRecords || []).reduce((total, record) => {
+        if (record.clock_out) {
+          const start = new Date(record.clock_in);
+          const end = new Date(record.clock_out);
+          return total + (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+        }
+        return total;
+      }, 0);
+
+      // Get expected working days (exclude weekends)
+      const expectedDays = 22; // Approximate working days in a month
+      const attendanceRate = Math.round((daysWorked / expectedDays) * 100);
+
+      setMetrics({
+        attendanceRate,
+        totalDays: daysWorked,
+        totalHours: Math.round(totalHours),
+      });
+
+      // Fetch performance reviews
+      const { data: reviewsData, error: reviewsError } = await supabase
+        .from('performance_reviews')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('review_date', { ascending: false })
+        .limit(5);
+
+      if (reviewsError) throw reviewsError;
+
+      setReviews(reviewsData || []);
+    } catch (error) {
+      console.error('Error fetching performance data:', error);
+      toast({
+        title: "Error",
+        description: "Failed to load performance data",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-subtle flex items-center justify-center p-6">
@@ -45,44 +138,73 @@ const Performance = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            {metrics.map((metric, index) => {
-              const Icon = metric.icon;
-              return (
-                <Card
-                  key={index}
-                  className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow"
-                >
-                  <div className={`inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br ${metric.color} mb-4`}>
-                    <Icon className="w-6 h-6 text-white" />
-                  </div>
-                  <p className="text-sm text-muted-foreground mb-1">{metric.label}</p>
-                  <p className="text-3xl font-bold text-foreground">{metric.value}</p>
-                </Card>
-              );
-            })}
+            <Card className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow">
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-accent mb-4">
+                <Target className="w-6 h-6 text-white" />
+              </div>
+              <p className="text-sm text-muted-foreground mb-1">Attendance Rate</p>
+              <p className="text-3xl font-bold text-foreground">{metrics.attendanceRate}%</p>
+              <p className="text-xs text-muted-foreground mt-1">{metrics.totalDays} days worked</p>
+            </Card>
+
+            <Card className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow">
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-secondary to-primary mb-4">
+                <TrendingUp className="w-6 h-6 text-white" />
+              </div>
+              <p className="text-sm text-muted-foreground mb-1">Total Hours</p>
+              <p className="text-3xl font-bold text-foreground">{metrics.totalHours}h</p>
+              <p className="text-xs text-muted-foreground mt-1">Last 30 days</p>
+            </Card>
+
+            <Card className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow">
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-accent to-secondary mb-4">
+                <Award className="w-6 h-6 text-white" />
+              </div>
+              <p className="text-sm text-muted-foreground mb-1">Reviews</p>
+              <p className="text-3xl font-bold text-foreground">{reviews.length}</p>
+              <p className="text-xs text-muted-foreground mt-1">Performance reviews</p>
+            </Card>
           </div>
 
           <Card className="border-border/50 rounded-2xl p-6 bg-gradient-subtle">
             <h2 className="text-xl font-bold text-foreground mb-4 flex items-center gap-2">
               <Award className="w-5 h-5 text-primary" />
-              Recent Achievements
+              Performance Reviews
             </h2>
             <div className="space-y-4">
-              {recentAchievements.map((achievement, index) => (
-                <div
-                  key={index}
-                  className="flex items-start gap-4 p-4 rounded-xl bg-card border border-border/50"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-gradient-primary flex items-center justify-center flex-shrink-0">
-                    <Award className="w-5 h-5 text-white" />
+              {loading ? (
+                <p className="text-center text-muted-foreground">Loading reviews...</p>
+              ) : reviews.length === 0 ? (
+                <p className="text-center text-muted-foreground">No performance reviews yet</p>
+              ) : (
+                reviews.map((review, index) => (
+                  <div
+                    key={review.id}
+                    className="flex items-start gap-4 p-4 rounded-xl bg-card border border-border/50"
+                  >
+                    <div className="w-10 h-10 rounded-lg bg-gradient-primary flex items-center justify-center flex-shrink-0">
+                      <Award className="w-5 h-5 text-white" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <h3 className="font-semibold text-foreground">Performance Review</h3>
+                        {review.rating && (
+                          <span className="text-sm font-medium text-primary">
+                            {review.rating}/5
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-muted-foreground">{review.feedback || 'No feedback provided'}</p>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(review.review_date).toLocaleDateString('en-US', {
+                        month: 'short',
+                        year: 'numeric'
+                      })}
+                    </span>
                   </div>
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-foreground">{achievement.title}</h3>
-                    <p className="text-sm text-muted-foreground">{achievement.description}</p>
-                  </div>
-                  <span className="text-xs text-muted-foreground">{achievement.date}</span>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </Card>
         </div>

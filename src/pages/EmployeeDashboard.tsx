@@ -181,18 +181,85 @@ const EmployeeDashboard = () => {
     },
   ];
 
-  const recentActivity = [
-    { label: "Sign In", sub: "Work", time: "09:00 AM", icon: LogOut, color: "bg-emerald-500/15 text-emerald-600" },
-    { label: "Break Start", sub: "Lunch Break", time: "12:30 PM", icon: Coffee, color: "bg-amber-500/15 text-amber-600" },
-    { label: "Break End", sub: "Lunch Break", time: "01:30 PM", icon: Coffee, color: "bg-sky-500/15 text-sky-600" },
-    { label: "Sign Out", sub: "Work", time: "06:00 PM", icon: LogOut, color: "bg-rose-500/15 text-rose-600" },
-  ];
+  const [recentActivity, setRecentActivity] = useState<any[]>([]);
+  const [recentLeaves, setRecentLeaves] = useState<any[]>([]);
 
-  const recentLeaves = [
-    { date: "2024-07-15", type: "Sick Leave", status: "Approved" },
-    { date: "2024-07-20", type: "Vacation", status: "Approved" },
-    { date: "2024-08-05", type: "Personal Leave", status: "Pending" },
-  ];
+  // Fetch recent activity and leaves
+  useEffect(() => {
+    fetchRecentActivity();
+    fetchRecentLeaves();
+  }, []);
+
+  const fetchRecentActivity = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data, error } = await supabase
+        .from('clock_records')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('clock_in', { ascending: false })
+        .limit(5);
+
+      if (error) throw error;
+
+      const activities = data?.flatMap(record => {
+        const items = [];
+        items.push({
+          label: 'Clock In',
+          sub: record.location || 'Office',
+          time: new Date(record.clock_in).toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true
+          }),
+          icon: Clock,
+          color: 'bg-emerald-500/15 text-emerald-600'
+        });
+        
+        if (record.clock_out) {
+          items.push({
+            label: 'Clock Out',
+            sub: record.location || 'Office',
+            time: new Date(record.clock_out).toLocaleTimeString('en-US', {
+              hour: 'numeric',
+              minute: '2-digit',
+              hour12: true
+            }),
+            icon: Clock,
+            color: 'bg-rose-500/15 text-rose-600'
+          });
+        }
+        
+        return items;
+      }) || [];
+
+      setRecentActivity(activities);
+    } catch (error) {
+      console.error('Error fetching recent activity:', error);
+    }
+  };
+
+  const fetchRecentLeaves = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data, error } = await supabase
+        .from('leave_requests')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(3);
+
+      if (error) throw error;
+
+      setRecentLeaves(data || []);
+    } catch (error) {
+      console.error('Error fetching recent leaves:', error);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-subtle p-6">
@@ -342,15 +409,25 @@ const EmployeeDashboard = () => {
           <Card className="p-6 border-border/50">
             <h2 className="text-xl font-bold text-foreground mb-4">Recent Leaves</h2>
             <div className="space-y-3">
-              {recentLeaves.map((l, idx) => (
-                <div key={idx} className="flex items-center justify-between p-4 rounded-xl bg-card border border-border/50">
-                  <div>
-                    <p className="font-medium text-foreground">{l.date}</p>
-                    <p className="text-xs text-muted-foreground">{l.type}</p>
+              {recentLeaves.length === 0 ? (
+                <p className="text-center text-muted-foreground text-sm">No leave requests</p>
+              ) : (
+                recentLeaves.map((l, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-4 rounded-xl bg-card border border-border/50">
+                    <div>
+                      <p className="font-medium text-foreground">
+                        {new Date(l.start_date).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric'
+                        })}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{l.leave_type}</p>
+                    </div>
+                    <Badge variant="secondary" className="capitalize">{l.status}</Badge>
                   </div>
-                  <Badge variant="secondary">{l.status}</Badge>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </Card>
         </div>

@@ -2,17 +2,77 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, Calendar, Clock } from "lucide-react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
 const Schedule = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [schedules, setSchedules] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const scheduleData = [
-    { day: "Monday", date: "Jan 15", shift: "9:00 AM - 5:00 PM", status: "confirmed" },
-    { day: "Tuesday", date: "Jan 16", shift: "9:00 AM - 5:00 PM", status: "confirmed" },
-    { day: "Wednesday", date: "Jan 17", shift: "10:00 AM - 6:00 PM", status: "pending" },
-    { day: "Thursday", date: "Jan 18", shift: "9:00 AM - 5:00 PM", status: "confirmed" },
-    { day: "Friday", date: "Jan 19", shift: "9:00 AM - 3:00 PM", status: "confirmed" },
-  ];
+  useEffect(() => {
+    fetchSchedules();
+
+    // Real-time subscription
+    const channel = supabase
+      .channel('schedules_changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'schedules'
+      }, () => {
+        fetchSchedules();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const fetchSchedules = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data, error } = await supabase
+        .from('schedules')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('shift_date', { ascending: true });
+
+      if (error) throw error;
+
+      setSchedules(data || []);
+    } catch (error) {
+      console.error('Error fetching schedules:', error);
+      toast({
+        title: "Error",
+        description: "Failed to load schedules",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const formatTime = (time: string) => {
+    return new Date(`2000-01-01T${time}`).toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    });
+  };
+
+  const formatDate = (date: string) => {
+    return new Date(date).toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric'
+    });
+  };
 
   return (
     <div className="min-h-screen bg-gradient-subtle flex items-center justify-center p-6">
@@ -41,36 +101,43 @@ const Schedule = () => {
           </div>
 
           <div className="space-y-4">
-            {scheduleData.map((item, index) => (
-              <Card
-                key={index}
-                className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-primary flex items-center justify-center">
-                      <Clock className="w-6 h-6 text-white" />
+            {loading ? (
+              <p className="text-center text-muted-foreground">Loading schedules...</p>
+            ) : schedules.length === 0 ? (
+              <p className="text-center text-muted-foreground">No schedules found</p>
+            ) : (
+              schedules.map((item, index) => (
+                <Card
+                  key={item.id}
+                  className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-xl bg-gradient-primary flex items-center justify-center">
+                        <Clock className="w-6 h-6 text-white" />
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-bold text-foreground">
+                          {formatDate(item.shift_date)}
+                        </h3>
+                        <p className="text-sm text-muted-foreground">{item.shift_type || 'Regular'}</p>
+                        {item.notes && (
+                          <p className="text-xs text-muted-foreground mt-1">{item.notes}</p>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="text-lg font-bold text-foreground">{item.day}</h3>
-                      <p className="text-sm text-muted-foreground">{item.date}</p>
+                    <div className="text-right">
+                      <p className="text-lg font-semibold text-foreground mb-1">
+                        {formatTime(item.shift_start)} - {formatTime(item.shift_end)}
+                      </p>
+                      <span className="inline-block px-3 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary">
+                        Scheduled
+                      </span>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-lg font-semibold text-foreground mb-1">{item.shift}</p>
-                    <span
-                      className={`inline-block px-3 py-1 rounded-full text-xs font-medium ${
-                        item.status === "confirmed"
-                          ? "bg-primary/10 text-primary"
-                          : "bg-accent/10 text-accent"
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                  </div>
-                </div>
-              </Card>
-            ))}
+                </Card>
+              ))
+            )}
           </div>
 
           <Button
