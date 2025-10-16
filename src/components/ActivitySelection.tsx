@@ -107,7 +107,7 @@ export const ActivitySelection = ({ onLogout }: ActivitySelectionProps) => {
       </Card>
 
       <p className="text-center text-xs text-muted-foreground mt-6">
-        © 2025 Inpath Tech. All rights reserved.
+        © 2025 Inpath Technologies. All rights reserved.
       </p>
     </div>
   );
