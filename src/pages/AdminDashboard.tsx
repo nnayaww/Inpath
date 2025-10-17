@@ -232,7 +232,7 @@ const AdminDashboard = () => {
     { label: "Manage Team", icon: Users, path: "/employees", color: "bg-primary" },
     { label: "Leave Requests", icon: Calendar, path: "/leave-management", color: "bg-accent" },
     { label: "Performance", icon: TrendingUp, path: "/performance", color: "bg-secondary" },
-    { label: "Settings", icon: Settings, path: "#", color: "bg-muted-foreground" },
+    { label: "Settings", icon: Settings, path: "/settings", color: "bg-muted-foreground" },
   ];
 
   return (
@@ -504,14 +504,14 @@ const AdminDashboard = () => {
                   <p className="font-medium text-foreground">3 Time-off Requests</p>
                   <p className="text-sm text-muted-foreground">Require your approval</p>
                 </div>
-                <Button variant="secondary" size="sm">Review</Button>
+                <Button variant="secondary" size="sm" onClick={() => navigate("/leave-management")}>Review</Button>
               </div>
               <div className="flex items-center justify-between p-3 rounded-lg bg-primary/10 border border-primary/20">
                 <div>
                   <p className="font-medium text-foreground">Weekly Schedule Draft</p>
                   <p className="text-sm text-muted-foreground">Ready to publish</p>
                 </div>
-                <Button variant="default" size="sm">Publish</Button>
+                <Button variant="default" size="sm" onClick={() => navigate("/schedule")}>Publish</Button>
               </div>
             </div>
           </CardContent>

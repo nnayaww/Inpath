@@ -15,6 +15,8 @@ import AddEmployee from "./pages/AddEmployee";
 import EmployeeDashboard from "./pages/EmployeeDashboard";
 import LeaveManagement from "./pages/LeaveManagement";
 import NotFound from "./pages/NotFound";
+import EmployeeDetail from "./pages/EmployeeDetail";
+import Settings from "./pages/Settings";
 
 const queryClient = new QueryClient();
 
@@ -34,7 +36,9 @@ const App = () => (
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/employees" element={<Employees />} />
           <Route path="/employees/new" element={<AddEmployee />} />
+          <Route path="/employees/:id" element={<EmployeeDetail />} />
           <Route path="/leave-management" element={<LeaveManagement />} />
+          <Route path="/settings" element={<Settings />} />
           <Route path="/dashboard" element={<EmployeeDashboard />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
