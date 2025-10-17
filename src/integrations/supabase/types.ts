@@ -241,11 +241,63 @@ export type Database = {
         }
         Relationships: []
       }
+      user_settings: {
+        Row: {
+          activity_tracking: boolean | null
+          clock_reminders: boolean | null
+          compact_view: boolean | null
+          created_at: string
+          dark_mode: boolean | null
+          email_notifications: boolean | null
+          id: string
+          leave_alerts: boolean | null
+          push_notifications: boolean | null
+          show_online_status: boolean | null
+          two_factor_auth: boolean | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          activity_tracking?: boolean | null
+          clock_reminders?: boolean | null
+          compact_view?: boolean | null
+          created_at?: string
+          dark_mode?: boolean | null
+          email_notifications?: boolean | null
+          id?: string
+          leave_alerts?: boolean | null
+          push_notifications?: boolean | null
+          show_online_status?: boolean | null
+          two_factor_auth?: boolean | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activity_tracking?: boolean | null
+          clock_reminders?: boolean | null
+          compact_view?: boolean | null
+          created_at?: string
+          dark_mode?: boolean | null
+          email_notifications?: boolean | null
+          id?: string
+          leave_alerts?: boolean | null
+          push_notifications?: boolean | null
+          show_online_status?: boolean | null
+          two_factor_auth?: boolean | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      auto_confirm_user: {
+        Args: { user_id: string }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

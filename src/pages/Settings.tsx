@@ -1,20 +1,98 @@
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, User, Bell, Shield, Palette, Database } from "lucide-react";
+import { ArrowLeft, User, Bell, Shield, Palette } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { useEffect, useState } from "react";
 
 const Settings = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState({
+    email_notifications: true,
+    two_factor_auth: false,
+    push_notifications: true,
+    leave_alerts: true,
+    clock_reminders: false,
+    show_online_status: true,
+    activity_tracking: true,
+    dark_mode: false,
+    compact_view: false,
+  });
 
-  const handleSave = () => {
-    toast({
-      title: "Settings saved",
-      description: "Your preferences have been updated successfully.",
-    });
+  useEffect(() => {
+    fetchSettings();
+  }, []);
+
+  const fetchSettings = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data, error } = await supabase
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data) {
+        setSettings({
+          email_notifications: data.email_notifications,
+          two_factor_auth: data.two_factor_auth,
+          push_notifications: data.push_notifications,
+          leave_alerts: data.leave_alerts,
+          clock_reminders: data.clock_reminders,
+          show_online_status: data.show_online_status,
+          activity_tracking: data.activity_tracking,
+          dark_mode: data.dark_mode,
+          compact_view: data.compact_view,
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching settings:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { error } = await supabase
+        .from('user_settings')
+        .upsert({
+          user_id: user.id,
+          ...settings,
+        }, {
+          onConflict: 'user_id'
+        });
+
+      if (error) throw error;
+
+      toast({
+        title: "Settings saved",
+        description: "Your preferences have been updated successfully.",
+      });
+    } catch (error) {
+      console.error('Error saving settings:', error);
+      toast({
+        title: "Error",
+        description: "Failed to save settings. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const updateSetting = (key: string, value: boolean) => {
+    setSettings(prev => ({ ...prev, [key]: value }));
   };
 
   return (
@@ -50,14 +128,20 @@ const Settings = () => {
                   <Label>Email Notifications</Label>
                   <p className="text-sm text-muted-foreground">Receive email updates about your account</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch 
+                  checked={settings.email_notifications} 
+                  onCheckedChange={(checked) => updateSetting('email_notifications', checked)}
+                />
               </div>
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <Label>Two-Factor Authentication</Label>
                   <p className="text-sm text-muted-foreground">Add an extra layer of security</p>
                 </div>
-                <Switch />
+                <Switch 
+                  checked={settings.two_factor_auth} 
+                  onCheckedChange={(checked) => updateSetting('two_factor_auth', checked)}
+                />
               </div>
             </CardContent>
           </Card>
@@ -77,21 +161,30 @@ const Settings = () => {
                   <Label>Push Notifications</Label>
                   <p className="text-sm text-muted-foreground">Receive push notifications on your device</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch 
+                  checked={settings.push_notifications} 
+                  onCheckedChange={(checked) => updateSetting('push_notifications', checked)}
+                />
               </div>
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <Label>Leave Request Alerts</Label>
                   <p className="text-sm text-muted-foreground">Get notified about leave requests</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch 
+                  checked={settings.leave_alerts} 
+                  onCheckedChange={(checked) => updateSetting('leave_alerts', checked)}
+                />
               </div>
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <Label>Clock In/Out Reminders</Label>
                   <p className="text-sm text-muted-foreground">Receive reminders to clock in and out</p>
                 </div>
-                <Switch />
+                <Switch 
+                  checked={settings.clock_reminders} 
+                  onCheckedChange={(checked) => updateSetting('clock_reminders', checked)}
+                />
               </div>
             </CardContent>
           </Card>
@@ -111,14 +204,20 @@ const Settings = () => {
                   <Label>Show Online Status</Label>
                   <p className="text-sm text-muted-foreground">Let others see when you're online</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch 
+                  checked={settings.show_online_status} 
+                  onCheckedChange={(checked) => updateSetting('show_online_status', checked)}
+                />
               </div>
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <Label>Activity Tracking</Label>
                   <p className="text-sm text-muted-foreground">Allow tracking of your work hours</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch 
+                  checked={settings.activity_tracking} 
+                  onCheckedChange={(checked) => updateSetting('activity_tracking', checked)}
+                />
               </div>
             </CardContent>
           </Card>
@@ -138,14 +237,20 @@ const Settings = () => {
                   <Label>Dark Mode</Label>
                   <p className="text-sm text-muted-foreground">Use dark theme throughout the app</p>
                 </div>
-                <Switch />
+                <Switch 
+                  checked={settings.dark_mode} 
+                  onCheckedChange={(checked) => updateSetting('dark_mode', checked)}
+                />
               </div>
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <Label>Compact View</Label>
                   <p className="text-sm text-muted-foreground">Show more information in less space</p>
                 </div>
-                <Switch />
+                <Switch 
+                  checked={settings.compact_view} 
+                  onCheckedChange={(checked) => updateSetting('compact_view', checked)}
+                />
               </div>
             </CardContent>
           </Card>

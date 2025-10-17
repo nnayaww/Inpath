@@ -460,7 +460,7 @@ const EmployeeDashboard = () => {
                 <p className="text-sm text-muted-foreground">Manage your preferences</p>
               </div>
             </div>
-            <Button variant="ghost" className="rounded-xl">
+            <Button variant="ghost" className="rounded-xl" onClick={() => navigate('/settings')}>
               Configure
             </Button>
           </div>
