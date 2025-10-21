@@ -121,7 +121,15 @@ const Performance = () => {
       <div className="relative z-10 w-full max-w-5xl animate-slide-up">
         <Button
           variant="ghost"
-          onClick={() => navigate("/dashboard")}
+          onClick={async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            const { data: roles } = await supabase
+              .from('user_roles')
+              .select('role')
+              .eq('user_id', user?.id);
+            const isAdmin = roles?.some(r => r.role === 'admin');
+            navigate(isAdmin ? "/admin" : "/dashboard");
+          }}
           className="mb-6 gap-2 rounded-xl hover:bg-card"
         >
           <ArrowLeft className="w-4 h-4" />

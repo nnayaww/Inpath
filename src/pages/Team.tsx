@@ -36,7 +36,8 @@ const Team = () => {
     try {
       const { data: profiles, error } = await supabase
         .from('profiles')
-        .select('user_id, first_name, last_name, phone')
+        .select('user_id, first_name, last_name, phone, is_active')
+        .eq('is_active', true)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -96,11 +97,11 @@ const Team = () => {
       <div className="relative z-10 w-full max-w-5xl animate-slide-up">
         <Button
           variant="ghost"
-          onClick={() => navigate("/dashboard")}
+          onClick={() => navigate("/admin")}
           className="mb-6 gap-2 rounded-xl hover:bg-card"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Dashboard
+          Back to Admin
         </Button>
 
         <div className="bg-card rounded-3xl shadow-card-custom p-8 border border-border/50 backdrop-blur-sm">

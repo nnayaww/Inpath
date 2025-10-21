@@ -5,6 +5,7 @@ import { Users, Clock, TrendingUp, Calendar, Settings, LogOut, UserCheck, AlertC
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import PendingActionsCard from "@/components/PendingActionsCard";
 
 interface ClockRecord {
   id: string;
@@ -43,7 +44,6 @@ const AdminDashboard = () => {
     checkAuth();
     fetchClockRecords();
     fetchEmployeeStatuses();
-    fetchStats();
     
     // Set up real-time subscriptions
     const clockChannel = supabase
@@ -55,7 +55,6 @@ const AdminDashboard = () => {
       }, () => {
         fetchClockRecords();
         fetchEmployeeStatuses();
-        fetchStats();
       })
       .subscribe();
 
@@ -115,7 +114,8 @@ const AdminDashboard = () => {
     try {
       const { data: profiles, error: profilesError } = await supabase
         .from("profiles")
-        .select("user_id, first_name, last_name");
+        .select("user_id, first_name, last_name")
+        .eq("is_active", true);
 
       if (profilesError) throw profilesError;
 
@@ -150,6 +150,9 @@ const AdminDashboard = () => {
       }) || [];
 
       setEmployeeStatuses(statuses);
+      
+      // Update stats after employee statuses are loaded
+      fetchStats();
     } catch (error) {
       console.error("Error fetching employee statuses:", error);
     }
@@ -159,7 +162,8 @@ const AdminDashboard = () => {
     try {
       const { data: profiles, error: profilesError } = await supabase
         .from("profiles")
-        .select("user_id");
+        .select("user_id")
+        .eq("is_active", true);
 
       if (profilesError) throw profilesError;
 
@@ -170,8 +174,14 @@ const AdminDashboard = () => {
 
       if (todayError) throw todayError;
 
+      // Get current clocked-in count directly from database
+      const { data: activeRecords } = await supabase
+        .from("clock_records")
+        .select("user_id")
+        .is("clock_out", null);
+
       const totalEmployees = profiles?.length || 0;
-      const clockedIn = employeeStatuses.filter(emp => emp.status === 'in').length;
+      const clockedIn = activeRecords?.length || 0;
       const clockedOut = totalEmployees - clockedIn;
 
       // Calculate average hours worked today
@@ -490,32 +500,7 @@ const AdminDashboard = () => {
         </div>
 
         {/* Alerts Section */}
-        <Card className="bg-card/50 backdrop-blur-sm border-border mt-6">
-          <CardHeader>
-            <CardTitle className="text-foreground flex items-center gap-2">
-              <AlertCircle className="w-5 h-5 text-secondary" />
-              Pending Actions
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between p-3 rounded-lg bg-secondary/10 border border-secondary/20">
-                <div>
-                  <p className="font-medium text-foreground">3 Time-off Requests</p>
-                  <p className="text-sm text-muted-foreground">Require your approval</p>
-                </div>
-                <Button variant="secondary" size="sm" onClick={() => navigate("/leave-management")}>Review</Button>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-lg bg-primary/10 border border-primary/20">
-                <div>
-                  <p className="font-medium text-foreground">Weekly Schedule Draft</p>
-                  <p className="text-sm text-muted-foreground">Ready to publish</p>
-                </div>
-                <Button variant="default" size="sm" onClick={() => navigate("/schedule")}>Publish</Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <PendingActionsCard navigate={navigate} />
       </main>
     </div>
   );

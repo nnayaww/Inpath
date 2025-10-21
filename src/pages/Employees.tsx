@@ -14,6 +14,7 @@ interface Employee {
   last_name: string | null;
   role: string;
   is_active: boolean;
+  profile_active: boolean;
   last_activity?: string;
 }
 
@@ -48,7 +49,7 @@ const Employees = () => {
     try {
       const { data: profiles, error } = await supabase
         .from('profiles')
-        .select('user_id, first_name, last_name')
+        .select('user_id, first_name, last_name, is_active')
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -72,7 +73,8 @@ const Employees = () => {
         first_name: employee.first_name,
         last_name: employee.last_name,
         role: roleMap.get(employee.user_id) || 'employee',
-        is_active: activeUserIds.has(employee.user_id)
+        is_active: activeUserIds.has(employee.user_id),
+        profile_active: employee.is_active
       })) || [];
 
       setEmployees(employeesWithStatus);
@@ -180,9 +182,9 @@ const Employees = () => {
                       </span>
                     </div>
                     <div className="text-sm text-muted-foreground hidden md:block">
-                      {emp.is_active ? 'Currently Working' : 'Available'}
+                      {emp.profile_active ? (emp.is_active ? 'Currently Working' : 'Available') : 'Deactivated'}
                     </div>
-                    <div>
+                    <div className="flex gap-2">
                       <Button variant="link" className="p-0" onClick={() => navigate(`/employees/${emp.user_id}`)}>
                         View Details
                       </Button>
