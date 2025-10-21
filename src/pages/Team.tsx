@@ -5,10 +5,12 @@ import { ArrowLeft, Users, Mail, Phone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useUserRole } from "@/hooks/useUserRole";
 
 const Team = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { role } = useUserRole();
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -76,6 +78,23 @@ const Team = () => {
     }
   };
 
+  const handleDeactivate = async (userId: string) => {
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ is_active: false })
+        .eq('user_id', userId);
+
+      if (error) throw error;
+
+      toast({ title: 'Employee removed', description: 'The employee has been deactivated.' });
+      fetchTeamMembers();
+    } catch (error) {
+      console.error('Error deactivating employee:', error);
+      toast({ title: 'Error', description: 'Failed to remove employee.', variant: 'destructive' });
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case "online":
@@ -97,11 +116,11 @@ const Team = () => {
       <div className="relative z-10 w-full max-w-5xl animate-slide-up">
         <Button
           variant="ghost"
-          onClick={() => navigate("/admin")}
+          onClick={() => navigate(role === 'admin' || role === 'manager' ? "/admin" : "/dashboard")}
           className="mb-6 gap-2 rounded-xl hover:bg-card"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Admin
+          Back to Dashboard
         </Button>
 
         <div className="bg-card rounded-3xl shadow-card-custom p-8 border border-border/50 backdrop-blur-sm">
@@ -124,7 +143,7 @@ const Team = () => {
                   key={member.user_id}
                   className="border-border/50 rounded-2xl p-6 hover:border-primary/50 transition-all duration-300 hover:shadow-glow"
                 >
-                  <div className="flex items-start gap-4">
+                  <div className="flex items-start justify-between gap-4">
                     <div className="relative">
                       <div className="w-14 h-14 rounded-xl bg-gradient-primary flex items-center justify-center text-white text-lg font-bold">
                         {member.name.split(" ").map((n: string) => n[0]).join("")}
@@ -142,6 +161,11 @@ const Team = () => {
                         <p className="text-xs text-muted-foreground">{member.phone}</p>
                       )}
                     </div>
+                    {(role === 'admin' || role === 'manager') && (
+                      <Button variant="destructive" size="sm" onClick={() => handleDeactivate(member.user_id)}>
+                        Remove
+                      </Button>
+                    )}
                   </div>
                 </Card>
               ))

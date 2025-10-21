@@ -41,9 +41,13 @@ const AdminDashboard = () => {
   });
 
   useEffect(() => {
-    checkAuth();
-    fetchClockRecords();
-    fetchEmployeeStatuses();
+    const initializeDashboard = async () => {
+      await checkAuth();
+      await fetchEmployeeStatuses();
+      await fetchClockRecords();
+    };
+    
+    initializeDashboard();
     
     // Set up real-time subscriptions
     const clockChannel = supabase
@@ -151,34 +155,21 @@ const AdminDashboard = () => {
 
       setEmployeeStatuses(statuses);
       
-      // Update stats after employee statuses are loaded
-      fetchStats();
+      // Update stats with current data
+      await updateStats(profiles, activeRecords);
     } catch (error) {
       console.error("Error fetching employee statuses:", error);
     }
   };
 
-  const fetchStats = async () => {
+  const updateStats = async (profiles: any[], activeRecords: any[]) => {
     try {
-      const { data: profiles, error: profilesError } = await supabase
-        .from("profiles")
-        .select("user_id")
-        .eq("is_active", true);
-
-      if (profilesError) throw profilesError;
-
       const { data: todayRecords, error: todayError } = await supabase
         .from("clock_records")
         .select("clock_in, clock_out")
         .gte("clock_in", new Date().toISOString().split('T')[0]);
 
       if (todayError) throw todayError;
-
-      // Get current clocked-in count directly from database
-      const { data: activeRecords } = await supabase
-        .from("clock_records")
-        .select("user_id")
-        .is("clock_out", null);
 
       const totalEmployees = profiles?.length || 0;
       const clockedIn = activeRecords?.length || 0;
@@ -205,12 +196,19 @@ const AdminDashboard = () => {
         avgHoursToday: Math.round(avgHoursToday * 10) / 10
       });
     } catch (error) {
-      console.error("Error fetching stats:", error);
+      console.error("Error updating stats:", error);
     }
   };
 
   const calculateDuration = (clockIn: string, clockOut: string | null) => {
-    if (!clockOut) return "In Progress";
+    if (!clockOut) {
+      const start = new Date(clockIn);
+      const now = new Date();
+      const diff = now.getTime() - start.getTime();
+      const hours = Math.floor(diff / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      return `${hours}h ${minutes}m`;
+    }
     const start = new Date(clockIn);
     const end = new Date(clockOut);
     const diff = end.getTime() - start.getTime();

@@ -35,7 +35,7 @@ const PendingActionsCard = ({ navigate }: PendingActionsCardProps) => {
       const { data, error } = await supabase
         .from('leave_requests')
         .select('id')
-        .eq('status', 'pending');
+        .ilike('status', 'pending');
 
       if (error) throw error;
 
