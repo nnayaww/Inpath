@@ -80,18 +80,35 @@ const Team = () => {
 
   const handleDeactivate = async (userId: string) => {
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast({ title: 'Error', description: 'You must be logged in.', variant: 'destructive' });
+        return;
+      }
+
       const { error } = await supabase
         .from('profiles')
         .update({ is_active: false })
         .eq('user_id', userId);
 
-      if (error) throw error;
+      if (error) {
+        console.error('Update error details:', error);
+        throw error;
+      }
 
-      toast({ title: 'Employee removed', description: 'The employee has been deactivated.' });
+      toast({ 
+        title: 'Success', 
+        description: 'Employee has been deactivated successfully.' 
+      });
+      
       fetchTeamMembers();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error deactivating employee:', error);
-      toast({ title: 'Error', description: 'Failed to remove employee.', variant: 'destructive' });
+      toast({ 
+        title: 'Error', 
+        description: error.message || 'Failed to deactivate employee. Please check your permissions.', 
+        variant: 'destructive' 
+      });
     }
   };
 
