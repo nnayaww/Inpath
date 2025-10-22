@@ -17,34 +17,37 @@ import LeaveManagement from "./pages/LeaveManagement";
 import NotFound from "./pages/NotFound";
 import EmployeeDetail from "./pages/EmployeeDetail";
 import Settings from "./pages/Settings";
+import { ThemeProvider } from "next-themes";
 
 const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/login" element={<Index />} />
-          <Route path="/clock-in-out" element={<ClockInOut />} />
-          <Route path="/schedule" element={<Schedule />} />
-          <Route path="/team" element={<Team />} />
-          <Route path="/performance" element={<Performance />} />
-          <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="/employees" element={<Employees />} />
-          <Route path="/employees/new" element={<AddEmployee />} />
-          <Route path="/employees/:id" element={<EmployeeDetail />} />
-          <Route path="/leave-management" element={<LeaveManagement />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/dashboard" element={<EmployeeDashboard />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<Index />} />
+            <Route path="/clock-in-out" element={<ClockInOut />} />
+            <Route path="/schedule" element={<Schedule />} />
+            <Route path="/team" element={<Team />} />
+            <Route path="/performance" element={<Performance />} />
+            <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="/employees" element={<Employees />} />
+            <Route path="/employees/new" element={<AddEmployee />} />
+            <Route path="/employees/:id" element={<EmployeeDetail />} />
+            <Route path="/leave-management" element={<LeaveManagement />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/dashboard" element={<EmployeeDashboard />} />
+            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </TooltipProvider>
+    </ThemeProvider>
   </QueryClientProvider>
 );
 

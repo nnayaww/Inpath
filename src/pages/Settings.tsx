@@ -7,10 +7,12 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
+import { useTheme } from "next-themes";
 
 const Settings = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { setTheme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState({
     email_notifications: true,
@@ -53,6 +55,8 @@ const Settings = () => {
           dark_mode: data.dark_mode,
           compact_view: data.compact_view,
         });
+        // Apply theme immediately based on saved preference
+        setTheme(data.dark_mode ? 'dark' : 'light');
       }
     } catch (error) {
       console.error('Error fetching settings:', error);
@@ -105,6 +109,7 @@ const Settings = () => {
 
   const updateSetting = (key: string, value: boolean) => {
     setSettings(prev => ({ ...prev, [key]: value }));
+    if (key === 'dark_mode') setTheme(value ? 'dark' : 'light');
   };
 
   return (

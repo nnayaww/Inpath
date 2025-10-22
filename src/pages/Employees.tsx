@@ -7,6 +7,7 @@ import { Calendar, Plus, Search, User, UserRound, RefreshCw, Clock } from "lucid
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useUserRole } from "@/hooks/useUserRole";
 
 interface Employee {
   user_id: string;
@@ -21,6 +22,7 @@ interface Employee {
 const Employees = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { role } = useUserRole();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -87,6 +89,32 @@ const Employees = () => {
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeactivate = async (userId: string) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast({ title: 'Error', description: 'You must be logged in.', variant: 'destructive' });
+        return;
+      }
+
+      const { error } = await supabase
+        .from('profiles')
+        .update({ is_active: false })
+        .eq('user_id', userId);
+
+      if (error) {
+        console.error('Update error details:', error);
+        throw error;
+      }
+
+      toast({ title: 'Employee removed', description: 'The employee has been deactivated.' });
+      fetchEmployees();
+    } catch (error: any) {
+      console.error('Error deactivating employee:', error);
+      toast({ title: 'Error', description: error.message || 'Failed to remove employee.', variant: 'destructive' });
     }
   };
 
@@ -188,6 +216,11 @@ const Employees = () => {
                       <Button variant="link" className="p-0" onClick={() => navigate(`/employees/${emp.user_id}`)}>
                         View Details
                       </Button>
+                      {(role === 'admin' || role === 'manager') && (
+                        <Button variant="destructive" size="sm" onClick={() => handleDeactivate(emp.user_id)}>
+                          Remove
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}
