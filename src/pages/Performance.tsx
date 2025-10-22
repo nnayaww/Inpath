@@ -51,17 +51,13 @@ const Performance = () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-
-      // Check if user is admin or manager
-      const { data: userRoles } = await supabase
+      // Determine role by fetching all roles and checking for admin/manager
+      const { data: rolesData } = await supabase
         .from('user_roles')
         .select('role')
-        .eq('user_id', user.id)
-        .single();
+        .eq('user_id', user.id);
 
-      const isAdminOrManager = userRoles?.role === 'admin' || userRoles?.role === 'manager';
-
-      // Calculate attendance from clock records (last 30 days)
+      const isAdminOrManager = (rolesData || []).some((r: any) => r.role === 'admin' || r.role === 'manager');
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
@@ -69,8 +65,7 @@ const Performance = () => {
         // Fetch all employees' performance for admin/manager
         const { data: allProfiles } = await supabase
           .from('profiles')
-          .select('user_id, first_name, last_name')
-          .eq('is_active', true);
+          .select('user_id, first_name, last_name');
 
         const { data: allClockRecords } = await supabase
           .from('clock_records')

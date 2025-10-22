@@ -15,15 +15,19 @@ export const useUserRole = () => {
           return;
         }
 
-        const { data, error } = await supabase
+        const { data: rolesData, error } = await supabase
           .from('user_roles')
           .select('role')
-          .eq('user_id', user.id)
-          .maybeSingle();
+          .eq('user_id', user.id);
 
         if (error) throw error;
 
-        setRole(data?.role || 'employee');
+        const roleValue =
+          (rolesData || []).some((r: any) => r.role === 'admin') ? 'admin' :
+          (rolesData || []).some((r: any) => r.role === 'manager') ? 'manager' :
+          ((rolesData as any[])?.[0]?.role || 'employee');
+
+        setRole(roleValue);
       } catch (error) {
         console.error('Error fetching user role:', error);
         setRole('employee');
